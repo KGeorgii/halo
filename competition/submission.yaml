@@ -65,11 +65,11 @@ base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"  # the last competition 
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'test/*' --local-dir data && python slavic_ocr/ocr_eval/score.py --model mistralai/Mistral-Small-4-119B-2603 --adapter kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA --compare_base --data data/test/items.jsonl --attn_scale native --loop_guard --max_new_tokens 2560 --batch_size 8 --seed 0"
-  config: ""        # path of the configuration it uses, if any
+  command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'sft/*' --local-dir data/wikisource-slavic-ocr && PYTHONPATH=. python scripts/before_training/convert_mistral4_bf16.py --model_id mistralai/Mistral-Small-4-119B-2603 --output_dir models/Mistral-Small-4-119B-BF16 && python slavic_ocr/tools/attention_scale.py write-native models/Mistral-Small-4-119B-BF16 && HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none"  # the fine-tuning run: training rows, BF16 weights at Mistral's attention temperature, then SFT (seed 42 in the recipe)
+  config: "slavic_ocr/configs/sft_lora_release.yaml"
   gpus: 8
   hardware: "H100"
-  minutes: 105  # generation in the seed 0 run: 64 for Small 4, 41 for the adapter; model loading not counted
+  minutes: null
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -142,11 +142,11 @@ finetune:
   checkpoint: "kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA"  # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "slavic_ocr/configs/sft_lora_release.yaml"  # its header downloads the sft rows from kgeorgii/wikisource-slavic-ocr
-  command: "HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none"  # training seed 42 (in the recipe)
+  command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'sft/*' --local-dir data/wikisource-slavic-ocr && PYTHONPATH=. python scripts/before_training/convert_mistral4_bf16.py --model_id mistralai/Mistral-Small-4-119B-2603 --output_dir models/Mistral-Small-4-119B-BF16 && python slavic_ocr/tools/attention_scale.py write-native models/Mistral-Small-4-119B-BF16 && HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none"  # the same as run.command; training seed 42 (in the recipe)
   dataset: "kgeorgii/wikisource-slavic-ocr"  # sft/train/*.jsonl and sft/val.jsonl
   dataset_code: "slavic_ocr/pilot/"
   generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'test/*' --local-dir data && python slavic_ocr/ocr_eval/score.py --model mistralai/Mistral-Small-4-119B-2603 --adapter kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA --data data/test/items.jsonl --attn_scale native --loop_guard --max_new_tokens 2560 --batch_size 8 --seed 0"  # without --adapter it scores the base model
+  eval_command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'test/*' --local-dir data && python slavic_ocr/ocr_eval/score.py --model mistralai/Mistral-Small-4-119B-2603 --adapter kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA --data data/test/items.jsonl --attn_scale native --loop_guard --max_new_tokens 2560 --batch_size 8 --seed 0"  # --adapter is the model scored (without it, the base model), --seed the eval seed; the adapter's generation took 41 minutes on 8x H100
   eval_data: "kgeorgii/wikisource-slavic-ocr"  # test/items.jsonl and test/images/, 326 pages
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
@@ -205,7 +205,7 @@ artifacts:  # TODO: add the training log if you want it here
   - "slavic_ocr/results/general-check.json"  # general abilities check
   - "slavic_ocr/api/"  # Mistral OCR and Small 4 outputs through the API
 agents:
-  - {name: "Claude", model: ""}  # TODO: fill in the model, and add any other agent you used
+  - {name: "Claude", model: "Opus 5.5"}
 notes: >-
   In the final eval the adapter keeps 90.0% of each language's own letters, against 84.4% for Small 4, in the same
   run: 98.4% against 92.8% of the pre-1918 Russian letters, 96.2% against 84.0% of the Belarusian, and 72.1% against

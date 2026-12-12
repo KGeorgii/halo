@@ -51,12 +51,23 @@ the same pages at 2.73%. The adapter keeps 90.0% of each language's own letters,
 
 ## How to reproduce
 
+Training, from the root of this branch (8 GPUs; the BF16 conversion needs about 240 GB of disk):
+
+```bash
+hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'sft/*' --local-dir data/wikisource-slavic-ocr && \
+  PYTHONPATH=. python scripts/before_training/convert_mistral4_bf16.py --model_id mistralai/Mistral-Small-4-119B-2603 --output_dir models/Mistral-Small-4-119B-BF16 && \
+  python slavic_ocr/tools/attention_scale.py write-native models/Mistral-Small-4-119B-BF16 && \
+  HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none
+```
+
+Evaluation of the released adapter and of Small 4 in the same run:
+
 ```bash
 hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'test/*' --local-dir data && python slavic_ocr/ocr_eval/score.py --model mistralai/Mistral-Small-4-119B-2603 --adapter kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA --compare_base --data data/test/items.jsonl --attn_scale native --loop_guard --max_new_tokens 2560 --batch_size 8 --seed 0
 ```
 
 8 GPUs, measured on H100: about 105 minutes of generation, 64 for Small 4 and 41 for the adapter, plus model
-loading. The first run converts the FP8 release to BF16, which needs about 240 GB of disk.
+loading. Without --compare_base it scores the adapter alone.
 
 ## What it builds on
 
@@ -83,4 +94,4 @@ difference whose 95% interval excludes zero.
 
 <!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
 
-- Rules read and accepted by: <!-- @github-handle, YYYY-MM-DD -->
+- Rules read and accepted by: @kgeorgii, 2026-12-11<!-- @github-handle, YYYY-MM-DD -->
