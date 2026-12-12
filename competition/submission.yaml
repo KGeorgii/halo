@@ -149,7 +149,7 @@ finetune:
   generated_with: []    # models that generated the data, each as "<service>: <model>"
   eval_command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'test/*' --local-dir data && python slavic_ocr/ocr_eval/score.py --model mistralai/Mistral-Small-4-119B-2603 --adapter kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA --data data/test/items.jsonl --attn_scale native --loop_guard --max_new_tokens 2560 --batch_size 8 --seed 0"  # --adapter is the model scored (without it, the base model), --seed the eval seed; the adapter's generation took 41 minutes on 8x H100
   eval_data: "kgeorgii/wikisource-slavic-ocr"  # test/items.jsonl and test/images/, 326 pages
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/_kgeorgii_/status/2131884171010461840"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
