@@ -57,7 +57,7 @@ Training, from the root of this branch (8 GPUs; the BF16 conversion needs about 
 hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'sft/*' --local-dir data/wikisource-slavic-ocr && \
   PYTHONPATH=. python scripts/before_training/convert_mistral4_bf16.py --model_id mistralai/Mistral-Small-4-119B-2603 --output_dir models/Mistral-Small-4-119B-BF16 && \
   python slavic_ocr/tools/attention_scale.py write-native models/Mistral-Small-4-119B-BF16 && \
-  HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none
+  PYTHONPATH=. HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none
 ```
 
 Evaluation of the released adapter and of Small 4 in the same run:

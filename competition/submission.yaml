@@ -65,7 +65,7 @@ base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"  # the last competition 
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'sft/*' --local-dir data/wikisource-slavic-ocr && PYTHONPATH=. python scripts/before_training/convert_mistral4_bf16.py --model_id mistralai/Mistral-Small-4-119B-2603 --output_dir models/Mistral-Small-4-119B-BF16 && python slavic_ocr/tools/attention_scale.py write-native models/Mistral-Small-4-119B-BF16 && HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none"  # the fine-tuning run: training rows, BF16 weights at Mistral's attention temperature, then SFT (seed 42 in the recipe)
+  command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'sft/*' --local-dir data/wikisource-slavic-ocr && PYTHONPATH=. python scripts/before_training/convert_mistral4_bf16.py --model_id mistralai/Mistral-Small-4-119B-2603 --output_dir models/Mistral-Small-4-119B-BF16 && python slavic_ocr/tools/attention_scale.py write-native models/Mistral-Small-4-119B-BF16 && PYTHONPATH=. HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none"  # the fine-tuning run: training rows, BF16 weights at Mistral's attention temperature, then SFT (seed 42 in the recipe)
   config: "slavic_ocr/configs/sft_lora_release.yaml"
   gpus: 8
   hardware: "H100"
@@ -142,7 +142,7 @@ finetune:
   checkpoint: "kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA"  # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "slavic_ocr/configs/sft_lora_release.yaml"  # its header downloads the sft rows from kgeorgii/wikisource-slavic-ocr
-  command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'sft/*' --local-dir data/wikisource-slavic-ocr && PYTHONPATH=. python scripts/before_training/convert_mistral4_bf16.py --model_id mistralai/Mistral-Small-4-119B-2603 --output_dir models/Mistral-Small-4-119B-BF16 && python slavic_ocr/tools/attention_scale.py write-native models/Mistral-Small-4-119B-BF16 && HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none"  # the same as run.command; training seed 42 (in the recipe)
+  command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'sft/*' --local-dir data/wikisource-slavic-ocr && PYTHONPATH=. python scripts/before_training/convert_mistral4_bf16.py --model_id mistralai/Mistral-Small-4-119B-2603 --output_dir models/Mistral-Small-4-119B-BF16 && python slavic_ocr/tools/attention_scale.py write-native models/Mistral-Small-4-119B-BF16 && PYTHONPATH=. HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none"  # the same as run.command; training seed 42 (in the recipe)
   dataset: "kgeorgii/wikisource-slavic-ocr"  # sft/train/*.jsonl and sft/val.jsonl
   dataset_code: "slavic_ocr/pilot/"
   generated_with: []    # models that generated the data, each as "<service>: <model>"
