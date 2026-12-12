@@ -35,6 +35,7 @@ title: "Lost in transliteration: Fine-tuning Mistral Small 4 for Slavic language
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
+  Trained with Halo, a LoRA adapter halves the character error rate of Mistral Small 4 on Slavic print, from 5.29% to 2.67% on 326 held-out pages, level with Mistral OCR at 2.73%.
   Mistral Small 4 reads pages in Slavic languages worse than Mistral OCR, and it drops or swaps letters that are a language's
   own: through the API, on our test pages, it keeps 91% of the pre-1918 Russian ѣ, і, ѳ and ѵ, where Mistral OCR keeps
   99%, and 64% of the Slovak letters with diacritics, where Mistral OCR keeps 82%. We trained a LoRA adapter (rank 16)
@@ -161,7 +162,7 @@ partner:
     Modal ran every job but eval seeds 1 and 2: Wikisource harvesting and the API readers on CPU containers, the FP8 to BF16
     conversion, training on 8x H100, and every other eval on 8x H100, with one Volume for pages, rows,
     checkpoints and results. Amounts are in the writeup's Platforms used section.
-  url: ""           # where to look at what you built, for example a demo
+  url: "https://huggingface.co/spaces/kgeorgii/lost-in-transliteration"           # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------

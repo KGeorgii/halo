@@ -13,6 +13,8 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
+Trained with Halo, a LoRA adapter halves the character error rate of Mistral Small 4 on Slavic print, from 5.29% to 2.67% on 326 held-out pages, level with Mistral OCR at 2.73%.
+
 Lost in transliteration: Fine-tuning Mistral Small 4 for Slavic languages OCR. Mistral Small 4 reads pages in
 Slavic languages worse than Mistral OCR, and it drops or swaps letters that are a language's own. We trained a
 rank-16 LoRA adapter on the attention layers of both towers, vision and language, with Halo's SFT at EP8 on one
