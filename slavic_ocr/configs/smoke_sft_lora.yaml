@@ -1,0 +1,71 @@
+# Smoke test: Mistral Small 4 LoRA SFT on image rows, EP8 on one 8-GPU node.
+#
+# Halo loads Small 4 whole (Pixtral vision tower + Mistral4 MoE text tower) and sends rows that carry images through
+# its VLM pipeline. Halo has tested that pipeline under EP on other MoE families, and Mistral 4 LoRA only on tiny models,
+# so this run checks that image rows, EP8 and LoRA work together on the full model, and how much memory they take.
+#
+# Launch inside the Halo 1.3.0 image, from /workspace (modal_app.py::smoke_train does this):
+#   HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py <this config>
+
+# --- Model ---
+model_name_or_path: /mnt/halo/models/Mistral-Small-4-119B-BF16   # BF16 copy from modal_app.py::convert_weights
+# LoRA leaves the router alone, so keep its routing exactly as served: the transient bias the full-fine-tune recipe
+# uses would balance training-time routing only, and near-tied expert picks would then differ from inference.
+moe_balancing: none
+
+# --- Dataset ---
+# `prompt` holds each conversation as a JSON string: system, user (image + instruction), assistant (transcription).
+dataset:
+- /root/ocr/data/smoke/train.jsonl
+conversation_field: prompt
+# Each row says "none", which Small 4's own chat template renders as its reasoning-off setting.
+reasoning_effort_field: reasoning_effort
+
+# --- Parallelism ---
+expert_parallel_size: 8               # 128 routed experts -> 16 per GPU
+
+# --- LoRA ---
+# Attention of the language model (MLA projections) and of the Pixtral vision tower. A bare name list would also
+# match modules elsewhere, so one regex names both towers. Expert projections are left out of this first run.
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: '.*(language_model\.layers\.\d+\.self_attn\.(q_a_proj|q_b_proj|kv_a_proj_with_mqa|kv_b_proj|o_proj)|vision_tower\.transformer\.layers\.\d+\.attention\.(q_proj|k_proj|v_proj|o_proj))'
+
+# --- Sequence ---
+# Images can't be packed and the VLM collator refuses an over-length row, so leave room for the image tokens.
+max_length: 4096
+
+# --- Training ---
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 1
+max_steps: 12
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 2
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+seed: 42
+
+# --- Checkpointing ---
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 12
+save_only_model: true
+save_total_limit: 1
+output_dir: /mnt/halo/checkpoints/smoke-lora
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+enable_efficiency_metrics: true       # step time, tokens/s and peak memory in the log
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+
+# --- Tokens ---
+# [/INST] directly precedes the assistant's text in Mistral's template, so it marks where the trained completion starts.
+assistant_message_template: "[/INST]"
+pad_token: <pad>
+eos_token: </s>

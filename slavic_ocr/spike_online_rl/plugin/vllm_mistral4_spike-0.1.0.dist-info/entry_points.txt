@@ -1,0 +1,2 @@
+[vllm.general_plugins]
+mistral4_spike = vllm_mistral4_spike:register

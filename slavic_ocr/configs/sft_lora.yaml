@@ -1,0 +1,68 @@
+# Real run: Mistral Small 4 LoRA SFT on proofread Wikisource pages in Slavic languages, EP8 on one 8-GPU node.
+#
+# The LoRA targets, tokens and parallelism are those of configs/smoke_sft_lora.yaml, which ran 12 steps on 8x H100
+# (Dec 9) with a 35 GB peak per GPU on short rows, loss 0.47 -> 0.14, and an adapter that scored. The rows come from
+# pilot/sft.py: the eval's own prompt, the whole page inline, the cleaned reference as the answer. modal_app.py::train
+# fills `dataset` with that build's per-language files (stats.json), sets output_dir, writes the filled config beside
+# output_dir (Halo refuses an output_dir that isn't empty) and copies it in as train_config.yaml after the run.
+#
+# Launch through modal_app.py::train, which runs, inside the Halo 1.3.0 image from /workspace:
+#   HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py <the filled config>
+
+# --- Model ---
+# The BF16 copy, with config.json set to Mistral's attention temperature (attention_scale --action write-native),
+# the setting the served model uses and the one the eval scores with.
+model_name_or_path: /mnt/halo/models/Mistral-Small-4-119B-BF16
+moe_balancing: none
+
+# --- Dataset ---
+dataset: []                           # filled by modal_app.py::train from /mnt/halo/sft/<run>/stats.json
+conversation_field: prompt
+reasoning_effort_field: reasoning_effort
+
+# --- Parallelism ---
+expert_parallel_size: 8               # 128 routed experts -> 16 per GPU
+
+# --- LoRA ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: '.*(language_model\.layers\.\d+\.self_attn\.(q_a_proj|q_b_proj|kv_a_proj_with_mqa|kv_b_proj|o_proj)|vision_tower\.transformer\.layers\.\d+\.attention\.(q_proj|k_proj|v_proj|o_proj))'
+
+# --- Sequence ---
+# pilot/sft.py counts each row with the model's own processor (image tokens included) and leaves out rows over this;
+# modal_app.py::train refuses a build checked against a larger number.
+max_length: 4096
+
+# --- Training ---
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 2        # 16 pages per optimizer step on 8 GPUs
+num_train_epochs: 2
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 8                       # about 3% of ~260 optimizer steps; transformers 5 has no warmup_ratio
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+seed: 42
+
+# --- Checkpointing ---
+# Validation pages are scored with ocr_eval/score.py (modal_app.py::eval_adapter), which reads the text itself.
+eval_strategy: "no"
+save_strategy: epoch
+save_only_model: true
+save_total_limit: 2
+output_dir: /mnt/halo/checkpoints/sft-lora-1
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+enable_efficiency_metrics: true       # step time, tokens/s and peak memory in the log
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+
+# --- Tokens ---
+assistant_message_template: "[/INST]"
+pad_token: <pad>
+eos_token: </s>

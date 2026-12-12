@@ -1,0 +1,4 @@
+Metadata-Version: 2.1
+Name: vllm-mistral4-spike
+Version: 0.1.0
+Summary: Online-RL spike plugin: serve a transformers-format Mistral 4 text tower and push weights from disk

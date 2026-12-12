@@ -1,0 +1,56 @@
+# The config the released adapter was trained with: configs/sft_lora.yaml as modal_app.py::train filled it for the
+# run on Dec 10 (248 steps on 8x H100, seed 42), with the paths made relative to the repo root. Only the paths differ
+# from the run's own train_config.yaml.
+#
+# Before training, from the repo root:
+#   1. the BF16 copy of mistralai/Mistral-Small-4-119B-2603 under models/, converted from the FP8 release with Halo's
+#      converter and set to Mistral's attention temperature (modal_app.py::convert_weights, then
+#      attention_scale --action write-native);
+#   2. the training rows under data/: the `sft` config of the dataset on the Hub, one file per language, images inline:
+#      hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include "sft/*" \
+#          --local-dir data/wikisource-slavic-ocr
+# Then: HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml
+model_name_or_path: models/Mistral-Small-4-119B-BF16
+moe_balancing: none
+dataset:
+- data/wikisource-slavic-ocr/sft/train/be.jsonl
+- data/wikisource-slavic-ocr/sft/train/cs.jsonl
+- data/wikisource-slavic-ocr/sft/train/hr.jsonl
+- data/wikisource-slavic-ocr/sft/train/pl.jsonl
+- data/wikisource-slavic-ocr/sft/train/ru-old.jsonl
+- data/wikisource-slavic-ocr/sft/train/ru.jsonl
+- data/wikisource-slavic-ocr/sft/train/sl.jsonl
+- data/wikisource-slavic-ocr/sft/train/sr.jsonl
+- data/wikisource-slavic-ocr/sft/train/uk.jsonl
+conversation_field: prompt
+reasoning_effort_field: reasoning_effort
+expert_parallel_size: 8
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: .*(language_model\.layers\.\d+\.self_attn\.(q_a_proj|q_b_proj|kv_a_proj_with_mqa|kv_b_proj|o_proj)|vision_tower\.transformer\.layers\.\d+\.attention\.(q_proj|k_proj|v_proj|o_proj))
+max_length: 4096
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 2
+num_train_epochs: 2
+learning_rate: 0.0001
+lr_scheduler_type: cosine
+warmup_steps: 8
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+seed: 42
+eval_strategy: 'no'
+save_strategy: epoch
+save_only_model: true
+save_total_limit: 2
+output_dir: checkpoints/mistral-small-4-slavic-ocr-lora
+logging_steps: 5
+logging_first_step: true
+enable_efficiency_metrics: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+assistant_message_template: '[/INST]'
+pad_token: <pad>
+eos_token: </s>

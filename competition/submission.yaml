@@ -23,23 +23,34 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: ""
+track: "ft-mistral"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Lost in transliteration: Fine-tuning Mistral Small 4 for Slavic languages OCR"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: >-
+  Mistral Small 4 reads pages in Slavic languages worse than Mistral OCR, and it drops or swaps letters that are a language's
+  own: through the API, on our test pages, it keeps 91% of the pre-1918 Russian ѣ, і, ѳ and ѵ, where Mistral OCR keeps
+  99%, and 64% of the Slovak letters with diacritics, where Mistral OCR keeps 82%. We trained a LoRA adapter (rank 16)
+  on the attention layers of both towers, vision and language, with Halo's SFT at EP8 on one 8x H100 node: 2 epochs,
+  248 steps. The training rows are 1,984 proofread Wikisource pages in 9 language codes: a whole page
+  image, the eval's own prompt, and the page's transcription as the answer. A page was kept only if its transcription
+  matches the print: pages that both API readers (Mistral OCR and Small 4) failed were left out, and so were
+  transcriptions in the wrong script or in modernized spelling. The 326 test pages, in 11 language codes, come from
+  books the training set does not contain. The project lives in slavic_ocr/: the Wikisource harvest and filters
+  (pilot/), the training rows (pilot/sft.py), the eval (ocr_eval/score.py), the Modal jobs (modal_*.py) and the
+  external benchmarks (bench/).
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
 # and the submitted commit is your submission.
-base_commit: ""
+base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"  # the last competition commit before the 1.3.1 merge: Halo 1.3.0
 
 # ------------------------------------------------------------------------------------------------------------
 # 2. How we run it                                                                              (every track)
@@ -54,11 +65,11 @@ base_commit: ""
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'test/*' --local-dir data && python slavic_ocr/ocr_eval/score.py --model mistralai/Mistral-Small-4-119B-2603 --adapter kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA --compare_base --data data/test/items.jsonl --attn_scale native --loop_guard --max_new_tokens 2560 --batch_size 8 --seed 0"
   config: ""        # path of the configuration it uses, if any
-  gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  gpus: 8
+  hardware: "H100"
+  minutes: 105  # generation in the seed 0 run: 64 for Small 4, 41 for the adapter; model loading not counted
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +79,44 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "character error rate (CER) of whole-page transcriptions on 326 held-out Wikisource pages"
+  unit: "%"
+  baseline: 5.29  # Small 4 without the adapter, same run (--compare_base)
+  value: 2.67
+  repeats: null  # TODO: 3 once seeds 0, 1 and 2 have run
+  seed: 42  # the training seed, set in the recipe; the eval is greedy and runs with --seed 0
+  conditions: >-
+    8x H100; transformers inference in the Halo 1.3.0 image; BF16 weights converted from the FP8 release with Halo's
+    converter; Mistral's native attention temperature; greedy decoding; at most 2,560 new tokens; loop guard on; batch 8;
+    eval seed 0. Both models are scored in the same run (--compare_base). CER is the edit distance divided by the
+    reference length, both summed over all pages, after the eval's normalization (NFC, ligatures spelled out, soft
+    hyphens removed, apostrophe variants unified, every whitespace run one space). Mistral OCR (mistral-ocr-4-1, through
+    Mistral's API) reads the same 326 pages at 2.73%. The benchmark points ran the same way with at most 4,096 new
+    tokens. CHURRO-DS similarity is CHURRO's normalized Levenshtein similarity (1 minus the edit distance over the longer
+    text's length, after CHURRO's normalization) x100, averaged over pages; one Bulgarian page is left out because
+    Mistral OCR returned nothing for it. CER* joins words hyphenated across a line break in both texts.
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "test set, be, Belarusian (30 pages), CER %", baseline: 9.83, value: 3.38}
+    - {label: "test set, cs, Czech (30 pages), CER %", baseline: 4.46, value: 4.01}
+    - {label: "test set, hr, Croatian (30 pages), CER %", baseline: 3.43, value: 1.07}
+    - {label: "test set, mk, Macedonian, no training pages (26 pages), CER %", baseline: 3.77, value: 3.38}
+    - {label: "test set, pl, Polish (30 pages), CER %", baseline: 2.85, value: 2.16}
+    - {label: "test set, ru, Russian (30 pages), CER %", baseline: 3.16, value: 1.60}
+    - {label: "test set, ru-old, pre-1918 Russian (30 pages), CER %", baseline: 4.37, value: 1.63}
+    - {label: "test set, sk, Slovak, no training pages (30 pages), CER %", baseline: 7.69, value: 3.82}
+    - {label: "test set, sl, Slovene (30 pages), CER %", baseline: 3.47, value: 2.27}
+    - {label: "test set, sr, Serbian (30 pages), CER %", baseline: 6.72, value: 3.91}
+    - {label: "test set, uk, Ukrainian (30 pages), CER %", baseline: 6.27, value: 2.78}
+    - {label: "CHURRO-DS print, bg, Bulgarian, no training pages (29 pages), similarity x100", baseline: 88.8, value: 91.8}
+    - {label: "CHURRO-DS print, cs, Czech (30 pages), similarity x100", baseline: 90.1, value: 92.1}
+    - {label: "CHURRO-DS print, pl, Polish (30 pages), similarity x100", baseline: 68.8, value: 68.7}
+    - {label: "CHURRO-DS print, sl, Slovenian (30 pages), similarity x100", baseline: 94.6, value: 95.2}
+    - {label: "18th-century Russian sample (98 pages), CER* % (hyphenated words joined)", baseline: 5.93, value: 5.04}
+    # CER: lower is better; similarity: higher is better
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +139,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA"  # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
+  recipe: "slavic_ocr/configs/sft_lora_release.yaml"  # its header downloads the sft rows from kgeorgii/wikisource-slavic-ocr
+  command: "HALO_EP_SHARED_OVERLAP=1 torchrun --nproc_per_node=8 scripts/training/sft.py slavic_ocr/configs/sft_lora_release.yaml --report_to=none"  # training seed 42 (in the recipe)
+  dataset: "kgeorgii/wikisource-slavic-ocr"  # sft/train/*.jsonl and sft/val.jsonl
+  dataset_code: "slavic_ocr/pilot/"
   generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_command: "hf download kgeorgii/wikisource-slavic-ocr --repo-type dataset --include 'test/*' --local-dir data && python slavic_ocr/ocr_eval/score.py --model mistralai/Mistral-Small-4-119B-2603 --adapter kgeorgii/Mistral-Small-4-Slavic-OCR-LoRA --data data/test/items.jsonl --attn_scale native --loop_guard --max_new_tokens 2560 --batch_size 8 --seed 0"  # without --adapter it scores the base model
+  eval_data: "kgeorgii/wikisource-slavic-ocr"  # test/items.jsonl and test/images/, 326 pages
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,7 +157,10 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: >-
+    Modal ran every job but eval seeds 1 and 2: Wikisource harvesting and the API readers on CPU containers, the FP8 to BF16
+    conversion, training on 8x H100, and every other eval on 8x H100, with one Volume for pages, rows,
+    checkpoints and results. Amounts are in the writeup's Platforms used section.
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -148,18 +188,59 @@ final_review: false
 #   3. Upload the archive to a Hugging Face repository, public by your final submission, and list its
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
-trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+trajectories: []  # TODO: decide; sessions must be scanned for secrets first
+builds_on:
+  - "Wikisource proofread pages (ProofreadPage) in be, cs, hr, mk, pl, ru, sk, sl, sr, uk: the page scans and their transcriptions (CC BY-SA), for the training and test sets"
+  - "CHURRO-DS (stanford-oval/churro-dataset), its scoring code (https://github.com/stanford-oval/Churro, Apache-2.0, adapted in slavic_ocr/bench/churro_metric.py) and its leaderboard scores; Semnani et al., EMNLP 2025. For the external benchmark only"
+  - "Levchenko, Evaluating LLMs for Historical Document OCR (LM4DH 2025, https://aclanthology.org/2025.lm4dh-1.7/): the public sample of 18th-century Russian pages and the 12 models' outputs on them (https://github.com/mary-lev/historical-ocr-analysis). For the external benchmark only"
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+artifacts: []  # TODO: training log, eval result files, pilot reports, build stats
+agents:
+  - {name: "Claude", model: "Claude Opus 5.5"}  # TODO: confirm, and add any other agent you used
+notes: >-
+  In the final eval the adapter keeps 90.0% of each language's own letters, against 84.4% for Small 4, in the same
+  run: 98.4% against 92.8% of the pre-1918 Russian letters, 96.2% against 84.0% of the Belarusian, and 72.1% against
+  63.6% of the Slovak. Mistral OCR, through the API, keeps 94.2% on the same pages. The loop guard fired on one of the adapter's 326 outputs and on none of Small 4's. Training
+  rows: 1,984 pages; per language be 263, cs 277, hr 278, pl 281, ru 130, ru-old 261, sl 85, sr 131 and uk 278.
+  Slovak and Macedonian have no training pages. The test pages are the pilot harvest's clean pages, at most 30 per
+  language, and the training harvest skipped every book that the pilot took a page from. The pilot took nearly every
+  proofread book of the Serbian, Croatian and Slovene wikis, so about half of its books in those three languages
+  went to training: whole books, chosen once by a seeded rule (move_books in slavic_ocr/pilot/sft.py). The test keeps
+  the rest, and no test book is trained on. Two of the moved Slovene books are left out of training by name, because
+  their transcriptions don't match the print. Dajnko's Čelarstvo (1831) is printed in the Dajnčica alphabet and
+  transcribed in modern letters. Vaje (1854-55), the student journal of Jenko's circle, reads as handwriting. No model
+  wrote any training text: Mistral OCR (mistral-ocr-4-1) and Small 4 (mistral-small-2603), through Mistral's API, only
+  decided which pages to keep, and they are the API baselines on the same pages. The first eval ran the adapter alone,
+  with greedy decoding and no loop guard: 3.59% CER on the 326 pages, against 5.34% for Small 4 and
+  2.73% for Mistral OCR, both through the API. The adapter was better than Small 4 on 291 pages and worse on 30. On one
+  Polish page with a row of 18 dashes, it kept writing dashes until max_new_tokens; that page holds 4,630 of its
+  16,122 edits. Without that page it scores 2.56%, against 5.35% and 2.72%. The loop guard (--loop_guard in
+  slavic_ocr/ocr_eval/score.py) was added after that eval. Once the last 256 generated tokens of an output are one unit
+  of at most 32 tokens repeated, the tokens of that unit are banned in that output for the next 64 tokens. It applies
+  to the base model and the adapter alike. On the benchmarks, Mistral OCR through the API scores 94.7, 96.1, 79.7 and
+  96.4 on CHURRO-DS (bg, cs, pl, sl; mean 91.7, against 85.6 for Small 4 and 87.0 for the adapter) and 3.98% CER* on
+  the 18th-century sample. Adapter minus Small 4, paired 95% intervals over pages: CHURRO-DS similarity +0.4 to +2.2
+  points; 18th-century CER* −2.0 to +0.6 points. On the benchmark pages the loop guard fired on 6 of the adapter's
+  outputs and none of Small 4's, all on pages of 8,000 characters or more.
+limitations: >-
+  The test pages come from Wikisource, like the training pages, though from other books. The external benchmarks cover
+  only Czech, Polish, Slovenian, Bulgarian and 18th-century Russian. Slovak and Macedonian have no training pages, and
+  five languages have 1 to 3 test books each, so their numbers say more about those books than about the language. The
+  adapter writes Wikisource's page text: it joins words hyphenated across a line break and leaves out page numbers and
+  catchwords. Diplomatic ground truth keeps them: in the 18th-century sample the ground truth has 884 hyphenated line
+  breaks, Small 4's outputs 789 and the adapter's 23. Whole newspaper pages stay hard for both models: 12 of CHURRO's 30
+  Polish pages are newspaper pages of 7,600 to 19,600 characters, and Polish is where both score lowest. On the
+  18th-century pages the adapter writes ѣ for a printed ъ 116 times, and on the Slovenian pages it reads ſ as f 443
+  times, against 321 for Small 4. Inference runs through transformers, which is slow for a 119B model: vLLM can't serve
+  a Halo export of Small 4. The first run converts the FP8 release to BF16, which needs about 240 GB of disk. General
+  abilities hold on small samples: Small 4 and the adapter score 74.6% and 75.8% on MMLU (500 questions), 90.5% and
+  90.3% on Belebele (600 questions) and 96.9% each on GSM8K (160 problems); every 95% interval for the difference
+  includes zero.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
+extra: {model: "mistralai/Mistral-Small-4-119B-2603"}
