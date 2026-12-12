@@ -188,7 +188,7 @@ final_review: false
 #   3. Upload the archive to a Hugging Face repository, public by your final submission, and list its
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
-trajectories: []  # TODO: decide; sessions must be scanned for secrets first
+trajectories: []
 builds_on:
   - "Wikisource proofread pages (ProofreadPage) in be, cs, hr, mk, pl, ru, sk, sl, sr, uk: the page scans and their transcriptions (CC BY-SA), for the training and test sets"
   - "CHURRO-DS (stanford-oval/churro-dataset), its scoring code (https://github.com/stanford-oval/Churro, Apache-2.0, adapted in slavic_ocr/bench/churro_metric.py) and its leaderboard scores; Semnani et al., EMNLP 2025. For the external benchmark only"
