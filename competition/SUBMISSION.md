@@ -82,6 +82,10 @@ loading. Without --compare_base it scores the adapter alone.
   https://aclanthology.org/2025.lm4dh-1.7/): the public sample of 18th-century Russian pages and the 12 models'
   outputs on them (https://github.com/mary-lev/historical-ocr-analysis). For the external benchmark only.
 
+## Agents
+
+We worked with Claude in the Claude Duet app. Its sessions are kept in the app, not saved as local session files, so we have no trajectories to attach and `trajectories` in submission.yaml is empty.
+
 ## Limits
 
 The test pages come from Wikisource, like the training pages, though from other books. Slovak and Macedonian have
